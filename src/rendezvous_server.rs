@@ -565,6 +565,25 @@ impl RendezvousServer {
                         socket.send(&msg_out, addr).await?;
                     }
                 }
+                Some(rendezvous_message::Union::TestNatRequest(tar)) => {
+                    // Clients probe the rendezvous port with TestNatRequest before they
+                    // register. Without a reply they treat the server as unreachable and
+                    // abort, so answer directly on the UDP socket instead of looking up a
+                    // sink that does not exist yet.
+                    let mut msg_out = RendezvousMessage::new();
+                    let mut res = TestNatResponse {
+                        port: addr.port() as _,
+                        ..Default::default()
+                    };
+                    if self.inner.serial > tar.serial {
+                        let mut cu = ConfigUpdate::new();
+                        cu.serial = self.inner.serial;
+                        cu.rendezvous_servers = (*self.rendezvous_servers).clone();
+                        res.cu = MessageField::from_option(Some(cu));
+                    }
+                    msg_out.set_test_nat_response(res);
+                    socket.send(&msg_out, addr).await?;
+                }
                 _ => {}
             }
         }
