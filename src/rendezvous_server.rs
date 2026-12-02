@@ -580,7 +580,20 @@ impl RendezvousServer {
         key: &str,
         ws: bool,
     ) -> bool {
-        if let Ok(msg_in) = RendezvousMessage::parse_from_bytes(bytes) {
+        // 部分客户端（如 Android 1.5.x）在 TCP 链路的消息前会带 2 字节头，
+        // 直接按 protobuf 解析必然失败，随后连接被立刻关闭（客户端表现为
+        // “无法通过注册服务器建立连接”）。这里在解析失败时剥掉前 2 字节再试。
+        let parsed = match RendezvousMessage::parse_from_bytes(bytes) {
+            Ok(msg) => Ok(msg),
+            Err(err) => {
+                if bytes.len() > 2 {
+                    RendezvousMessage::parse_from_bytes(&bytes[2..])
+                } else {
+                    Err(err)
+                }
+            }
+        };
+        if let Ok(msg_in) = parsed {
             match msg_in.union {
                 Some(rendezvous_message::Union::PunchHoleRequest(ph)) => {
                     // there maybe several attempt, so sink can be none
