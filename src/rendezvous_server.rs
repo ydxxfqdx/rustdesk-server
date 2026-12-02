@@ -971,11 +971,21 @@ impl RendezvousServer {
         key: &str,
         ws: bool,
     ) -> ResultType<()> {
+        let req_addr = addr;
         let (msg, to_addr) = self.handle_punch_hole_request(addr, ph, key, ws).await?;
-        if let Some(addr) = to_addr {
-            self.tx.send(Data::Msg(msg.into(), addr))?;
+        if let Some(peer_addr) = to_addr {
+            self.tx.send(Data::Msg(msg.into(), peer_addr))?;
+            // 发起方（部分客户端，如 Android 1.5.x）发完打洞请求后会等待一个回应。
+            // 上游实现只在目标端存在时通知目标端，发起方什么也收不到，于是原地重试、
+            // 永远不会自行转去连中继服务器。这里补一个带中继地址的 PunchHoleResponse。
+            let mut resp = RendezvousMessage::new();
+            resp.set_punch_hole_response(PunchHoleResponse {
+                relay_server: self.get_relay_server(req_addr.ip(), peer_addr.ip()),
+                ..Default::default()
+            });
+            allow_err!(self.send_to_tcp_sync(resp, req_addr).await);
         } else {
-            self.send_to_tcp_sync(msg, addr).await?;
+            self.send_to_tcp_sync(msg, req_addr).await?;
         }
         Ok(())
     }
