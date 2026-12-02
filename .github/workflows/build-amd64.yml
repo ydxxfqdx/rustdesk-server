@@ -1,0 +1,38 @@
+name: build-amd64
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev pkg-config
+
+      - name: Build
+        run: cargo build --release --bin hbbs --bin hbbr
+
+      - name: Show result
+        run: |
+          ls -l target/release/hbbs target/release/hbbr
+          file target/release/hbbs
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: binaries-linux-amd64
+          path: |
+            target/release/hbbs
+            target/release/hbbr
+          if-no-files-found: error
